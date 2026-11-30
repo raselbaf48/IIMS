@@ -25,8 +25,8 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/drive.appdata'
 ].join(' ');
 
-export const DRIVE_DATA_FILENAME = 'pocketpilot-data.json';
-export const DRIVE_BACKUP_PREFIX = 'pocketpilot-backup-';
+export const DRIVE_DATA_FILENAME = 'iims-data.json';
+export const DRIVE_BACKUP_PREFIX = 'iims-backup-';
 export const MAX_DRIVE_BACKUPS = 5;
 export const AUTO_SYNC_DEBOUNCE_MS = 5000;
 export const DRIVE_POLL_INTERVAL_MS = 60000;

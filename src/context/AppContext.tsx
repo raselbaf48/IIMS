@@ -30,8 +30,7 @@ import {
 } from '../services/storage';
 import {
   AUTO_SYNC_DEBOUNCE_MS,
-  DRIVE_POLL_INTERVAL_MS,
-  DRIVE_DATA_FILENAME
+  DRIVE_POLL_INTERVAL_MS
 } from '../config/google';
 import {
   getCachedToken,
@@ -43,7 +42,8 @@ import {
   downloadDriveFile,
   createDailyBackupSnapshot,
   mergeAppData,
-  getEffectiveClientId
+  getEffectiveClientId,
+  getDriveDataFilename
 } from '../services/driveSync';
 import { generateUUID, toISODate, addMonthsToDate } from '../utils/format';
 
@@ -175,7 +175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSyncErrorMessage(null);
 
     try {
-      const driveFile = await findDriveFile(DRIVE_DATA_FILENAME);
+      const driveFile = await findDriveFile(getDriveDataFilename());
       
       if (!driveFile) {
         // No file in cloud yet -> upload current

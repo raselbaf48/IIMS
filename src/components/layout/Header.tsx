@@ -9,11 +9,13 @@ import {
   Cloud,
   LogOut,
   User as UserIcon,
-  HardDrive
+  HardDrive,
+  Download
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { bafLogoSrc } from '../../assets/bafLogo';
 import { CURRENT_USER_KEY, CurrentUser, loadCurrentUser } from '../../utils/userStore';
+import { canInstallApp, promptInstallApp, subscribeInstallAvailability } from '../../utils/pwa';
 
 export const Header: React.FC = () => {
   const {
@@ -29,6 +31,10 @@ export const Header: React.FC = () => {
   } = useApp();
 
   const [currentUser] = React.useState<CurrentUser | null>(() => loadCurrentUser());
+
+  // PWA install: show the button only while the browser offers installation.
+  const [installable, setInstallable] = React.useState<boolean>(() => canInstallApp());
+  React.useEffect(() => subscribeInstallAvailability(() => setInstallable(canInstallApp())), []);
 
   const handleLogout = () => {
     localStorage.removeItem('iims_auth_v1');
@@ -124,6 +130,18 @@ export const Header: React.FC = () => {
               </>
             )}
           </div>
+
+          {/* Install App (PWA) */}
+          {installable && (
+            <button
+              onClick={() => { void promptInstallApp(); }}
+              title="Install IIMS as an app"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-teal-500 hover:bg-teal-400 text-white rounded-full transition shadow-lg shadow-teal-500/20"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install App</span>
+            </button>
+          )}
 
           {/* Theme Switcher */}
           <button

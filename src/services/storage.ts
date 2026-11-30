@@ -5,9 +5,43 @@
 
 import { AppData, Expense, Category, Vehicle, FuelLog, BikeServiceLog, BikeReminder, CreditCard, CardTransaction, CardPayment, SupplyItem } from '../types';
 import { generateUUID, toISODate, addMonthsToDate } from '../utils/format';
+import { loadCurrentUser, MASTER_ID } from '../utils/userStore';
 
 export const CURRENT_SCHEMA_VERSION = 1;
-const STORAGE_KEY = 'pocketpilot_appdata_v1';
+const LEGACY_STORAGE_KEY = 'pocketpilot_appdata_v1';
+
+/**
+ * Per-user local storage: every logged-in user (by BD No) gets their own
+ * isolated dataset on this device, so members sharing a device never see
+ * each other's items. The Master keeps the legacy data via migration.
+ */
+export function getStorageKey(): string {
+  const bdNo = loadCurrentUser()?.bdNo;
+  if (!bdNo) return LEGACY_STORAGE_KEY;
+  return `iims_appdata_v1_${bdNo}`;
+}
+
+function isMasterUser(): boolean {
+  return loadCurrentUser()?.bdNo === MASTER_ID;
+}
+
+/** Fresh, empty dataset for a non-master user (no sample items). */
+function getEmptyUserData(): AppData {
+  const seed = getInitialSeedData();
+  return {
+    ...seed,
+    expenses: [],
+    vehicles: [],
+    fuelLogs: [],
+    serviceLogs: [],
+    bikeReminders: [],
+    creditCards: [],
+    cardTransactions: [],
+    cardPayments: [],
+    supplyItems: [],
+    supplyHistory: [],
+  };
+}
 const USER_PROFILE_KEY = 'pocketpilot_user_profile';
 const ACCESS_TOKEN_KEY = 'pocketpilot_auth_token_meta';
 
@@ -647,9 +681,17 @@ export function getInitialSeedData(): AppData {
  */
 export function loadAppData(): AppData {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = getStorageKey();
+    let raw = localStorage.getItem(key);
+    if (!raw && key !== LEGACY_STORAGE_KEY && isMasterUser()) {
+      // One-time migration: the Master inherits the pre-multi-user dataset.
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw) localStorage.setItem(key, raw);
+    }
     if (!raw) {
-      const initial = getInitialSeedData();
+      const initial = isMasterUser() || key === LEGACY_STORAGE_KEY
+        ? getInitialSeedData()
+        : getEmptyUserData();
       saveAppData(initial);
       return initial;
     }
@@ -674,7 +716,9 @@ export function loadAppData(): AppData {
     return parsed;
   } catch (err) {
     console.error('Error reading localStorage app data, resetting to seed data:', err);
-    const initial = getInitialSeedData();
+    const initial = isMasterUser() || getStorageKey() === LEGACY_STORAGE_KEY
+      ? getInitialSeedData()
+      : getEmptyUserData();
     saveAppData(initial);
     return initial;
   }
@@ -689,7 +733,7 @@ export function saveAppData(data: AppData): void {
       ...data,
       updatedAt: new Date().toISOString(),
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+    localStorage.setItem(getStorageKey(), JSON.stringify(toSave));
   } catch (err) {
     console.error('Failed to save to localStorage:', err);
   }

@@ -6,6 +6,22 @@
 import { AppData, DriveBackupVersion, BaseRecord } from '../types';
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES, DRIVE_DATA_FILENAME, DRIVE_BACKUP_PREFIX, MAX_DRIVE_BACKUPS } from '../config/google';
 import { saveAppData, saveAuthToken, getSavedAuthToken, clearAuthToken, saveUserProfile, getSavedUserProfile } from './storage';
+import { loadCurrentUser } from '../utils/userStore';
+
+/**
+ * Per-user Drive files: each logged-in user (by BD No) syncs to their own
+ * data file inside their own Google account's appDataFolder, so data stays
+ * separate per member and restores on any device after Drive connect.
+ */
+export function getDriveDataFilename(): string {
+  const bdNo = loadCurrentUser()?.bdNo;
+  return bdNo ? `iims-data-${bdNo}.json` : DRIVE_DATA_FILENAME;
+}
+
+export function getDriveBackupPrefix(): string {
+  const bdNo = loadCurrentUser()?.bdNo;
+  return bdNo ? `iims-backup-${bdNo}-` : DRIVE_BACKUP_PREFIX;
+}
 
 declare global {
   interface Window {
@@ -175,7 +191,7 @@ export async function listDriveBackups(): Promise<DriveBackupVersion[]> {
   const res = await driveApiFetch(url);
   if (!res.ok) throw new Error(`Failed to list backups: ${res.statusText}`);
   const data = await res.json();
-  return (data.files || []).filter((f: any) => f.name.startsWith(DRIVE_BACKUP_PREFIX));
+  return (data.files || []).filter((f: any) => f.name.startsWith(getDriveBackupPrefix()));
 }
 
 /**
@@ -192,7 +208,8 @@ export async function downloadDriveFile(fileId: string): Promise<AppData> {
  * Upload pocketpilot-data.json to Drive appDataFolder
  */
 export async function uploadDataToDrive(data: AppData): Promise<string> {
-  const existing = await findDriveFile(DRIVE_DATA_FILENAME);
+  const fileName = getDriveDataFilename();
+  const existing = await findDriveFile(fileName);
   const boundary = '-------PocketPilotBoundary' + Math.random().toString(36).substring(2);
   const jsonContent = JSON.stringify(data, null, 2);
 
@@ -211,7 +228,7 @@ export async function uploadDataToDrive(data: AppData): Promise<string> {
   } else {
     // Create new file inside appDataFolder
     const metadata = {
-      name: DRIVE_DATA_FILENAME,
+      name: fileName,
       parents: ['appDataFolder'],
       mimeType: 'application/json',
     };
@@ -246,7 +263,7 @@ export async function uploadDataToDrive(data: AppData): Promise<string> {
 export async function createDailyBackupSnapshot(data: AppData) {
   try {
     const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const backupName = `${DRIVE_BACKUP_PREFIX}${todayStr}.json`;
+    const backupName = `${getDriveBackupPrefix()}${todayStr}.json`;
     const existing = await findDriveFile(backupName);
     if (existing) return; // already snapshotted today
 
