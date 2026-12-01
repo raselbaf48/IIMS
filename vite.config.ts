@@ -70,12 +70,10 @@ function iimsPwaAssets() {
         try {
           const src = PNG.sync.read(srcBuffer);
           const makeIcon = (size: number): Buffer => {
+            // Transparent background — only the emblem itself is drawn,
+            // like the user's other apps (no filled square behind it).
             const out = new PNG({width: size, height: size});
-            // Background: app dark navy #070b14
-            for (let i = 0; i < out.data.length; i += 4) {
-              out.data[i] = 7; out.data[i + 1] = 11; out.data[i + 2] = 20; out.data[i + 3] = 255;
-            }
-            const scale = Math.min((size * 0.88) / src.width, (size * 0.88) / src.height);
+            const scale = Math.min(size / src.width, size / src.height) * 0.96;
             const tw = Math.max(1, Math.round(src.width * scale));
             const th = Math.max(1, Math.round(src.height * scale));
             const ox = Math.round((size - tw) / 2);
@@ -85,13 +83,12 @@ function iimsPwaAssets() {
                 const sx = Math.floor((x / tw) * src.width);
                 const sy = Math.floor((y / th) * src.height);
                 const si = (sy * src.width + sx) * 4;
-                const alpha = src.data[si + 3] / 255;
-                if (alpha === 0) continue;
+                if (src.data[si + 3] === 0) continue;
                 const di = ((oy + y) * size + (ox + x)) * 4;
-                out.data[di] = Math.round(src.data[si] * alpha + out.data[di] * (1 - alpha));
-                out.data[di + 1] = Math.round(src.data[si + 1] * alpha + out.data[di + 1] * (1 - alpha));
-                out.data[di + 2] = Math.round(src.data[si + 2] * alpha + out.data[di + 2] * (1 - alpha));
-                out.data[di + 3] = 255;
+                out.data[di] = src.data[si];
+                out.data[di + 1] = src.data[si + 1];
+                out.data[di + 2] = src.data[si + 2];
+                out.data[di + 3] = src.data[si + 3];
               }
             }
             return PNG.sync.write(out);
@@ -101,7 +98,6 @@ function iimsPwaAssets() {
           icons = [
             {src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any'},
             {src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any'},
-            {src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable'},
           ];
         } catch {
           fs.writeFileSync(path.join(iconsDir, 'icon.png'), srcBuffer);
