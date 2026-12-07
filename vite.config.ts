@@ -6,8 +6,14 @@ import {defineConfig} from 'vite';
 import {PNG} from 'pngjs';
 
 const SW_SOURCE = `
-const CACHE = 'iims-cache-v2';
-self.addEventListener('install', () => { self.skipWaiting(); });
+const CACHE = 'iims-cache-v3';
+// No skipWaiting on install: a new version waits behind the current one so
+// the app can show its full-screen "Update Now" prompt first. The prompt
+// posts SKIP_WAITING, then the page reloads onto the new build. A first
+// install (no existing worker) still activates immediately.
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
@@ -18,6 +24,14 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // App binaries and version/identity files are always network-only, so a
+  // cached copy can never serve a stale APK/EXE or hide a new version.
+  if (
+    url.pathname === '/IIMS.apk' ||
+    url.pathname === '/IIMS-Setup.exe' ||
+    url.pathname === '/app-version.json' ||
+    url.pathname === '/.well-known/assetlinks.json'
+  ) return;
   if (event.request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
@@ -115,6 +129,20 @@ function iimsPwaAssets() {
           orientation: 'portrait',
           background_color: '#070b14',
           theme_color: '#070b14',
+          // Lets Chrome report whether the IIMS Android app is already
+          // installed (navigator.getInstalledRelatedApps) so the login
+          // portal can hide its "Download Android App" button on devices
+          // that already have the app. The relationship is verified
+          // through /.well-known/assetlinks.json and the app's
+          // asset_statements meta-data.
+          prefer_related_applications: false,
+          related_applications: [
+            {
+              platform: 'play',
+              id: 'baf.iims.app',
+              url: 'https://iims-baf.pages.dev/IIMS.apk',
+            },
+          ],
           icons,
         };
         fs.writeFileSync(path.join(dist, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));

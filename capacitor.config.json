@@ -1,0 +1,13 @@
+{
+  "appId": "baf.iims.app",
+  "appName": "IIMS",
+  "webDir": "dist",
+  "server": {
+    "url": "https://iims-baf.pages.dev",
+    "cleartext": false
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force",
+    "backgroundColor": "#070b14"
+  }
+}

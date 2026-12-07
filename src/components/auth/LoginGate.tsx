@@ -16,8 +16,12 @@ import {
   History,
   ClipboardCheck,
   ChevronDown,
+  Download,
+  Monitor,
+  Smartphone,
 } from 'lucide-react';
 import { bafLogoSrc } from '../../assets/bafLogo';
+import { getNativeBridge, isNativeApp, isWailsApp } from '../../utils/download';
 import {
   MASTER_ID,
   MASTER_PIN,
@@ -300,6 +304,68 @@ interface LoginGateProps {
 
 export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   const [view, setView] = useState<GateView>('login');
+
+  // Smart app-download block: Android visitors get the APK button, desktop
+  // visitors get the real Windows .exe program, iPhone visitors get the
+  // Add-to-Home-Screen hint. Hidden inside the native app / Windows app /
+  // installed PWA, and when the Android app is already installed.
+  const [appInstalled, setAppInstalled] = useState(false);
+  const [downloadHint, setDownloadHint] = useState('');
+  useEffect(() => {
+    const nav = navigator as unknown as {
+      getInstalledRelatedApps?: () => Promise<Array<{ id?: string }>>;
+    };
+    if (typeof nav.getInstalledRelatedApps !== 'function') return;
+    void nav
+      .getInstalledRelatedApps()
+      .then((apps) => {
+        if (apps?.some((a) => a.id === 'baf.iims.app')) {
+          setAppInstalled(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+  const downloadPlatform: 'android' | 'ios' | 'desktop' =
+    typeof navigator === 'undefined'
+      ? 'desktop'
+      : /Android/i.test(navigator.userAgent || '')
+        ? 'android'
+        : /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+          ? 'ios'
+          : 'desktop';
+  const isStandalonePwa =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      (navigator as unknown as Record<string, unknown>).standalone === true);
+  const showDownloadBlock =
+    typeof window !== 'undefined' &&
+    !isNativeApp() &&
+    !isWailsApp() &&
+    !isStandalonePwa &&
+    !appInstalled;
+
+  // Version label: inside the Android app it shows the installed app's
+  // version (from the native bridge); on the web it shows the latest
+  // published version from /app-version.json.
+  const [appVersionLabel, setAppVersionLabel] = useState('v1.0');
+  useEffect(() => {
+    const bridge = getNativeBridge();
+    try {
+      const name = bridge?.getVersionName?.();
+      if (name) {
+        setAppVersionLabel(`App Version ${name}`);
+        return;
+      }
+    } catch {
+      // fall through to the published version
+    }
+    void fetch(`/app-version.json?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((info: { versionName?: string } | null) => {
+        if (info?.versionName) setAppVersionLabel(`Version ${info.versionName}`);
+      })
+      .catch(() => {});
+  }, []);
 
   // Login form
   const [userId, setUserId] = useState('');
@@ -1067,9 +1133,61 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
           )}
         </div>
 
+        {/* Smart app download: the button matches the visitor's device —
+            Android gets the APK, desktop gets the PC app install, iPhone
+            gets the Home Screen hint. Hidden inside the app itself. */}
+        {showDownloadBlock ? (
+          <div className="mt-6 pt-5 border-t border-slate-800/80">
+            {downloadPlatform === 'android' ? (
+              <a
+                href="/IIMS.apk"
+                download
+                className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Download Android App</span>
+                <Download className="w-4 h-4" />
+              </a>
+            ) : downloadPlatform === 'ios' ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setDownloadHint(
+                    'In Safari, tap the Share button, then "Add to Home Screen" — IIMS will appear on your phone like an app.',
+                  )
+                }
+                className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Get the iPhone App</span>
+                <Download className="w-4 h-4" />
+              </button>
+            ) : (
+              <a
+                href="/IIMS-Setup.exe"
+                download
+                className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors"
+              >
+                <Monitor className="w-4 h-4" />
+                <span>Download PC App</span>
+                <Download className="w-4 h-4" />
+              </a>
+            )}
+            <p className="mt-2 text-center text-[11px] text-slate-500">
+              {downloadHint ||
+                (downloadPlatform === 'desktop'
+                  ? 'Get the IIMS program for this computer — it installs with a desktop shortcut. Same account, your own private workspace.'
+                  : 'Get IIMS on your phone — same account, your own private workspace.')}
+            </p>
+          </div>
+        ) : null}
+
         {/* Footer */}
         <p className="mt-4 text-center text-[10px] text-slate-500 tracking-wide">
           Bangladesh Air Force
+        </p>
+        <p className="mt-1 text-center text-[10px] tracking-widest text-slate-600 uppercase">
+          {appVersionLabel}
         </p>
       </div>
     </div>

@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">IIMS</string>
+    <string name="title_activity_main">IIMS</string>
+    <string name="package_name">baf.iims.app</string>
+    <string name="custom_url_scheme">baf.iims.app</string>
+    <string name="asset_statements">[{"include": "https://iims-baf.pages.dev/.well-known/assetlinks.json"}]</string>
+</resources>

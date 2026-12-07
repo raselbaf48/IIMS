@@ -6,3 +6,18 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Native app binaries and signing material — never commit these.
+# (The site-hosted downloads travel as base64 chunks in apk-parts/ and
+# setup-parts/, decoded into dist/ at build time.)
+*.apk
+*.aab
+*.exe
+*.keystore
+*.jks
+android/manual-build/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/

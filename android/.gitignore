@@ -1,0 +1,10 @@
+# Build outputs and signing material — never commit/push
+/manual-build/
+/build/
+/app/build/
+/capacitor-cordova-android-plugins/build/
+local.properties
+*.keystore
+*.jks
+keystore-password.txt
+.gradle/

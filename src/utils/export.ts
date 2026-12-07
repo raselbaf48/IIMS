@@ -5,17 +5,13 @@
 
 import { AppData, Expense, Category, CardTransaction, CreditCard } from '../types';
 import { formatDateDDMMMYY } from './format';
+import { triggerFileDownload } from './download';
 
 export function downloadFile(filename: string, content: string, contentType: string) {
-  const blob = new Blob([content], { type: contentType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  // Route through triggerFileDownload so exports land in the phone's
+  // Downloads folder (with a notification) inside the Android app,
+  // where a plain anchor/blob download silently fails.
+  triggerFileDownload(new Blob([content], { type: contentType }), filename);
 }
 
 /**
