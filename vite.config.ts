@@ -131,16 +131,18 @@ function iimsPwaAssets() {
           theme_color: '#070b14',
           // Lets Chrome report whether the IIMS Android app is already
           // installed (navigator.getInstalledRelatedApps) so the login
-          // portal can hide its "Download Android App" button on devices
+          // portal can hide its "Install Android App" button on devices
           // that already have the app. The relationship is verified
           // through /.well-known/assetlinks.json and the app's
-          // asset_statements meta-data.
+          // asset_statements meta-data. NOTE: for platform 'play' the url
+          // MUST be the Play Store listing URL — pointing it at the APK
+          // makes installed-app detection silently fail.
           prefer_related_applications: false,
           related_applications: [
             {
               platform: 'play',
               id: 'baf.iims.app',
-              url: 'https://iims-baf.pages.dev/IIMS.apk',
+              url: 'https://play.google.com/store/apps/details?id=baf.iims.app',
             },
           ],
           icons,

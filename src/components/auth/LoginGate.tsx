@@ -305,10 +305,11 @@ interface LoginGateProps {
 export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   const [view, setView] = useState<GateView>('login');
 
-  // Smart app-download block: Android visitors get the APK button, desktop
+  // Smart app-install block: Android visitors get the APK button, desktop
   // visitors get the real Windows .exe program, iPhone visitors get the
-  // Add-to-Home-Screen hint. Hidden inside the native app / Windows app /
-  // installed PWA, and when the Android app is already installed.
+  // Add-to-Home-Screen hint. Shown in a browser tab AND inside the
+  // installed PWA; hidden only inside the native Android app / Windows
+  // app, and when the Android app is already installed on the device.
   const [appInstalled, setAppInstalled] = useState(false);
   const [downloadHint, setDownloadHint] = useState('');
   useEffect(() => {
@@ -333,15 +334,16 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
         : /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
           ? 'ios'
           : 'desktop';
-  const isStandalonePwa =
-    typeof window !== 'undefined' &&
-    (window.matchMedia?.('(display-mode: standalone)').matches ||
-      (navigator as unknown as Record<string, unknown>).standalone === true);
+  // NOTE: do not hide this in the installed PWA (standalone display mode)
+  // — the Install button must show there too, unless the Android app is
+  // already installed (appInstalled above, which also applies in PWA).
+  // isNativeApp() uses the native bridge / Capacitor.isNativePlatform()
+  // only — never `'Capacitor' in window`, which would be true on plain
+  // web if @capacitor/core were ever imported and hide the button.
   const showDownloadBlock =
     typeof window !== 'undefined' &&
     !isNativeApp() &&
     !isWailsApp() &&
-    !isStandalonePwa &&
     !appInstalled;
 
   // Version label: inside the Android app it shows the installed app's
@@ -1133,7 +1135,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
           )}
         </div>
 
-        {/* Smart app download: the button matches the visitor's device —
+        {/* Smart app install: the button matches the visitor's device —
             Android gets the APK, desktop gets the PC app install, iPhone
             gets the Home Screen hint. Hidden inside the app itself. */}
         {showDownloadBlock ? (
@@ -1145,7 +1147,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                 className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors"
               >
                 <Smartphone className="w-4 h-4" />
-                <span>Download Android App</span>
+                <span>Install Android App</span>
                 <Download className="w-4 h-4" />
               </a>
             ) : downloadPlatform === 'ios' ? (
@@ -1159,7 +1161,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                 className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Smartphone className="w-4 h-4" />
-                <span>Get the iPhone App</span>
+                <span>Install iPhone App</span>
                 <Download className="w-4 h-4" />
               </button>
             ) : (
@@ -1169,15 +1171,17 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                 className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors"
               >
                 <Monitor className="w-4 h-4" />
-                <span>Download PC App</span>
+                <span>Install PC App</span>
                 <Download className="w-4 h-4" />
               </a>
             )}
             <p className="mt-2 text-center text-[11px] text-slate-500">
               {downloadHint ||
                 (downloadPlatform === 'desktop'
-                  ? 'Get the IIMS program for this computer — it installs with a desktop shortcut. Same account, your own private workspace.'
-                  : 'Get IIMS on your phone — same account, your own private workspace.')}
+                  ? 'Tap Install — the setup will download. When it finishes, open the downloaded setup to install IIMS with a desktop shortcut. Same account, your own private workspace.'
+                  : downloadPlatform === 'android'
+                    ? 'Tap Install — the app will download. When it finishes, tap the download notification to install it. Same account, your own private workspace.'
+                    : 'Tap Install, then follow the steps to add IIMS to your Home Screen — same account, your own private workspace.')}
             </p>
           </div>
         ) : null}
