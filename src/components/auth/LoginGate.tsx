@@ -386,6 +386,13 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
     !isWailsApp() &&
     !appInstalled &&
     !installTapped;
+  // The manual "Already installed?" hide link is ONLY for the installed
+  // PWA, where auto-detection can fail. In a normal browser tab
+  // auto-detection works, so the link must not show there.
+  const isStandalonePwa =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      (navigator as unknown as Record<string, unknown>).standalone === true);
 
   // Version label: inside the Android app it shows the installed app's
   // version (from the native bridge); on the web it shows the latest
@@ -1226,13 +1233,15 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                     ? 'Tap Install — the app will download. When it finishes, tap the download notification to install it. Same account, your own private workspace.'
                     : 'Tap Install, then follow the steps to add IIMS to your Home Screen — same account, your own private workspace.')}
             </p>
-            <button
-              type="button"
-              onClick={markInstallTapped}
-              className="mt-1.5 w-full text-center text-[11px] text-slate-500 underline underline-offset-2 hover:text-slate-300 transition-colors cursor-pointer"
-            >
-              Already installed the app? Tap to hide this option
-            </button>
+            {isStandalonePwa ? (
+              <button
+                type="button"
+                onClick={markInstallTapped}
+                className="mt-1.5 w-full text-center text-[11px] text-slate-500 underline underline-offset-2 hover:text-slate-300 transition-colors cursor-pointer"
+              >
+                Already installed the app? Tap to hide this option
+              </button>
+            ) : null}
           </div>
         ) : null}
 
