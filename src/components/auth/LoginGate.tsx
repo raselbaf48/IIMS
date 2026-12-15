@@ -340,11 +340,37 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   // isNativeApp() uses the native bridge / Capacitor.isNativePlatform()
   // only — never `'Capacitor' in window`, which would be true on plain
   // web if @capacitor/core were ever imported and hide the button.
+  //
+  // Fallback: getInstalledRelatedApps can silently fail (old cached
+  // manifest in an installed PWA, non-Chrome browser), leaving the button
+  // visible even though the app is installed. So tapping Install also
+  // records a flag in this browser/PWA's localStorage and hides the
+  // button immediately and on every later open here.
+  const [installTapped, setInstallTapped] = useState<boolean>(() => {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('iims-install-tapped') ===
+          downloadPlatform
+      );
+    } catch {
+      return false;
+    }
+  });
+  const markInstallTapped = () => {
+    try {
+      window.localStorage.setItem('iims-install-tapped', downloadPlatform);
+    } catch {
+      // storage unavailable — still hide for this session
+    }
+    setInstallTapped(true);
+  };
   const showDownloadBlock =
     typeof window !== 'undefined' &&
     !isNativeApp() &&
     !isWailsApp() &&
-    !appInstalled;
+    !appInstalled &&
+    !installTapped;
 
   // Version label: inside the Android app it shows the installed app's
   // version (from the native bridge); on the web it shows the latest
@@ -1144,6 +1170,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
               <a
                 href="/IIMS.apk"
                 download
+                onClick={markInstallTapped}
                 className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors"
               >
                 <Smartphone className="w-4 h-4" />
@@ -1168,6 +1195,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
               <a
                 href="/IIMS-Setup.exe"
                 download
+                onClick={markInstallTapped}
                 className="w-full py-3 px-4 rounded-xl bg-slate-900 border border-emerald-500/35 hover:bg-emerald-500/10 text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-2 transition-colors"
               >
                 <Monitor className="w-4 h-4" />
