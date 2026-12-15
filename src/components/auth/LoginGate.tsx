@@ -348,8 +348,16 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   // button immediately and on every later open here.
   const [installTapped, setInstallTapped] = useState<boolean>(() => {
     try {
+      if (typeof window === 'undefined') return false;
+      // Cookie backup: localStorage alone did not stick on every device
+      // (PWA storage can be cleared / partitioned), so check both.
+      const cookieHit = document.cookie
+        .split(';')
+        .some(
+          (c) => c.trim() === `iims-install-tapped=${downloadPlatform}`,
+        );
       return (
-        typeof window !== 'undefined' &&
+        cookieHit ||
         window.localStorage.getItem('iims-install-tapped') ===
           downloadPlatform
       );
@@ -361,7 +369,14 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
     try {
       window.localStorage.setItem('iims-install-tapped', downloadPlatform);
     } catch {
-      // storage unavailable — still hide for this session
+      // storage unavailable — cookie below may still stick
+    }
+    try {
+      document.cookie =
+        `iims-install-tapped=${downloadPlatform}; ` +
+        `max-age=${60 * 60 * 24 * 365}; path=/; SameSite=Lax`;
+    } catch {
+      // cookies unavailable — still hide for this session
     }
     setInstallTapped(true);
   };
@@ -1211,6 +1226,13 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                     ? 'Tap Install — the app will download. When it finishes, tap the download notification to install it. Same account, your own private workspace.'
                     : 'Tap Install, then follow the steps to add IIMS to your Home Screen — same account, your own private workspace.')}
             </p>
+            <button
+              type="button"
+              onClick={markInstallTapped}
+              className="mt-1.5 w-full text-center text-[11px] text-slate-500 underline underline-offset-2 hover:text-slate-300 transition-colors cursor-pointer"
+            >
+              Already installed the app? Tap to hide this option
+            </button>
           </div>
         ) : null}
 
