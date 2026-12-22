@@ -24,7 +24,6 @@ import { bafLogoSrc } from '../../assets/bafLogo';
 import { getNativeBridge, isNativeApp, isWailsApp } from '../../utils/download';
 import {
   MASTER_ID,
-  MASTER_PIN,
   MASTER_NAME,
   RegisteredUser,
   LoginRecord,
@@ -35,14 +34,17 @@ import {
   approveUser,
   rejectUser,
   deleteUser,
+  setUserRole,
   findUser,
   recordLogin,
   loadLogins,
   clearLogins,
+  verifyMasterPin,
+  changeMasterPin,
 } from '../../utils/userStore';
 
 type GateView = 'login' | 'register' | 'masterLogin' | 'masterPanel' | 'success';
-type PanelTab = 'approvals' | 'users' | 'history';
+type PanelTab = 'approvals' | 'cloudUsers' | 'users' | 'history' | 'masterPin';
 
 // Rank & Trade lists — same as the Office Management app.
 const RANKS = ['MWO', 'SWO', 'WO', 'Sgt', 'Cpl', 'LAC', 'AC-1', 'AC-2'];
@@ -284,7 +286,7 @@ type ResolvedAccount =
 
 const resolveAccount = (id: string): ResolvedAccount | null => {
   if (id === MASTER_ID) {
-    return { kind: 'master', bdNo: MASTER_ID, name: MASTER_NAME, pin: MASTER_PIN };
+    return { kind: 'master', bdNo: MASTER_ID, name: MASTER_NAME, pin: '' };
   }
   const user = findUser(id);
   if (!user) return null;
@@ -293,6 +295,9 @@ const resolveAccount = (id: string): ResolvedAccount | null => {
   }
   return { kind: 'user', bdNo: user.bdNo, name: user.name, rank: user.rank, pin: user.pin };
 };
+
+const pinMatches = (account: ResolvedAccount, pin: string): boolean =>
+  account.kind === 'master' ? verifyMasterPin(pin) : account.pin === pin;
 
 // ---------------------------------------------------------------------------
 // LoginGate
@@ -441,7 +446,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   const [regSubmitted, setRegSubmitted] = useState(false);
 
   // Master login form
-  const [masterId, setMasterId] = useState('');
+  const [masterId, setMasterId] = useState(MASTER_ID);
   const [masterPin, setMasterPin] = useState('');
   const [showMasterPin, setShowMasterPin] = useState(false);
   const [masterError, setMasterError] = useState('');
@@ -450,6 +455,13 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   const [panelTab, setPanelTab] = useState<PanelTab>('approvals');
   const [panelUsers, setPanelUsers] = useState<RegisteredUser[]>([]);
   const [panelLogins, setPanelLogins] = useState<LoginRecord[]>([]);
+
+  // Master PIN change form (Master Panel -> Master PIN tab)
+  const [pinCurrent, setPinCurrent] = useState('');
+  const [pinNew, setPinNew] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [pinChangeError, setPinChangeError] = useState('');
+  const [pinChangeDone, setPinChangeDone] = useState(false);
 
   const isMasterTyped = userId.trim() === MASTER_ID;
 
@@ -497,7 +509,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
     const id = userId.trim();
     if (!id || !pin) return;
     const account = resolveAccount(id);
-    if (!account || account.kind === 'pending' || account.pin !== pin) return;
+    if (!account || account.kind === 'pending' || !pinMatches(account, pin)) return;
     const key = `${id}:${pin}`;
     if (autoFiredRef.current === key) return;
     const t = window.setTimeout(() => {
@@ -524,7 +536,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
       setLoginError('Your registration is pending Master approval.');
       return;
     }
-    if (!account || account.pin !== pin) {
+    if (!account || !pinMatches(account, pin)) {
       setLoginError('Invalid User ID or PIN. Please try again.');
       return;
     }
@@ -538,6 +550,8 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
     if (logoClicksRef.current.length >= 5) {
       logoClicksRef.current = [];
       setMasterError('');
+      setMasterId(MASTER_ID);
+      setMasterPin('');
       setView('masterLogin');
     }
   };
@@ -597,13 +611,35 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
   // ----- master panel login -----
   const handleMasterLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (masterId.trim() === MASTER_ID && masterPin === MASTER_PIN) {
+    if (masterId.trim() === MASTER_ID && verifyMasterPin(masterPin)) {
       setMasterError('');
       setPanelTab('approvals');
       setView('masterPanel');
     } else {
       setMasterError('Invalid Master User ID or PIN.');
     }
+  };
+
+  const handleMasterPinChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinChangeDone(false);
+    if (!/^\d{4,}$/.test(pinNew)) {
+      setPinChangeError('New PIN must be at least 4 digits.');
+      return;
+    }
+    if (pinNew !== pinConfirm) {
+      setPinChangeError('New PIN and Confirm PIN do not match.');
+      return;
+    }
+    if (!changeMasterPin(pinCurrent, pinNew)) {
+      setPinChangeError('Current PIN is incorrect.');
+      return;
+    }
+    setPinChangeError('');
+    setPinCurrent('');
+    setPinNew('');
+    setPinConfirm('');
+    setPinChangeDone(true);
   };
 
   const cardWidth =
@@ -993,13 +1029,31 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                 </button>
               </div>
 
+              {/* Cloud Admin — same section as the other apps' Master
+                  Control Panel. IIMS has no cloud backend yet, so this
+                  shows a clear not-connected state (no fake data);
+                  Approvals / users below work on this device only. */}
+              <div className="mt-4 p-3 rounded-xl bg-slate-900 border border-amber-500/30 text-left">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                  <Shield className="w-3.5 h-3.5" />
+                  Cloud Admin — Not Connected
+                </p>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  IIMS has no cloud backend yet, so Cloud Admin sign-in is
+                  not available. Approvals, Cloud Users and Login History
+                  below work on this device/browser only.
+                </p>
+              </div>
+
               {/* Tabs */}
               <div className="mt-5 grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
                 {(
                   [
                     { key: 'approvals', label: 'Approvals', icon: ClipboardCheck, badge: pendingUsers.length },
-                    { key: 'users', label: 'Users', icon: Users, badge: 0 },
+                    { key: 'cloudUsers', label: 'Cloud Users', icon: Users, badge: 0 },
+                    { key: 'users', label: 'User Management', icon: UserPlus, badge: 0 },
                     { key: 'history', label: 'Login History', icon: History, badge: 0 },
+                    { key: 'masterPin', label: 'Master PIN', icon: Shield, badge: 0 },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1067,6 +1121,17 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                             <button
                               type="button"
                               onClick={() => {
+                                approveUser(u.bdNo, 'admin');
+                                refreshPanel();
+                              }}
+                              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition"
+                            >
+                              <Shield className="w-3.5 h-3.5" />
+                              Make Admin
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
                                 rejectUser(u.bdNo);
                                 refreshPanel();
                               }}
@@ -1082,11 +1147,12 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                   </>
                 )}
 
-                {/* ---- Users tab ---- */}
-                {panelTab === 'users' && (
+                {/* ---- Cloud Users tab ---- */}
+                {panelTab === 'cloudUsers' && (
                   <>
                     <p className="text-xs font-bold text-slate-300">
-                      Total users: {approvedUsers.length + 1}
+                      Approved users: {approvedUsers.length + 1} (this device
+                      only — cloud not connected)
                     </p>
                     <div className="p-3 rounded-xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between gap-2">
                       <div className="min-w-0">
@@ -1115,7 +1181,75 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                               BD No: <span className="font-mono text-slate-300">{u.bdNo}</span> •{' '}
                               {u.trade} • {u.unit}
                             </p>
-                            <p className="text-[11px] text-slate-400">Mobile: {u.mobile}</p>
+                            <p className="text-[11px] text-slate-400">
+                            Mobile: {u.mobile} • Role:{' '}
+                            <span className={u.role === 'admin' ? 'text-sky-300 font-bold' : 'text-slate-300'}>
+                              {u.role === 'admin' ? 'Admin' : 'Member'}
+                            </span>
+                          </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUserRole(u.bdNo, u.role === 'admin' ? 'member' : 'admin');
+                                refreshPanel();
+                              }}
+                              className="px-2 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-bold transition"
+                            >
+                              {u.role === 'admin' ? 'Make Member' : 'Make Admin'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteUser(u.bdNo);
+                                refreshPanel();
+                              }}
+                              aria-label={`Remove access for ${u.bdNo}`}
+                              title="Remove access"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-300 hover:bg-red-500/15 border border-transparent hover:border-red-500/40 transition"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </>
+                )}
+
+                {/* ---- User Management tab ---- */}
+                {panelTab === 'users' && (
+                  <>
+                    <p className="text-xs font-bold text-slate-300">
+                      All registered users: {panelUsers.length} (this device
+                      only)
+                    </p>
+                    {panelUsers.length === 0 ? (
+                      <p className="py-8 text-center text-xs text-slate-500">
+                        No registered users yet.
+                      </p>
+                    ) : (
+                      panelUsers.map((u) => (
+                        <div
+                          key={u.bdNo}
+                          className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-start justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-white truncate">
+                              {u.rank} {u.name}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              BD No: <span className="font-mono text-slate-300">{u.bdNo}</span> •{' '}
+                              {u.trade} • {u.unit}
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              Mobile: {u.mobile} •{' '}
+                              <span className={u.status === 'approved' ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+                                {u.status === 'approved' ? 'Approved' : 'Pending'}
+                              </span>
+                              {u.role === 'admin' ? ' • Admin' : ''}
+                            </p>
                           </div>
                           <button
                             type="button"
@@ -1177,6 +1311,59 @@ export const LoginGate: React.FC<LoginGateProps> = ({ onAuthenticated }) => {
                       ))
                     )}
                   </>
+                )}
+
+                {/* ---- Master PIN tab ---- */}
+                {panelTab === 'masterPin' && (
+                  <form onSubmit={handleMasterPinChange} className="space-y-4 pt-1">
+                    <p className="text-xs text-slate-400">
+                      Master User ID: <span className="font-mono font-bold text-slate-200">{MASTER_ID}</span>
+                      {' '}— set the Master PIN here. It is saved on this
+                      device/browser only, so set the same PIN on each device
+                      you use.
+                    </p>
+                    {pinChangeError && <ErrorBox message={pinChangeError} />}
+                    {pinChangeDone && (
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                        <CheckCircle2 className="w-4 h-4" />
+                        Master PIN changed. Use the new PIN from now on.
+                      </p>
+                    )}
+                    <FloatingField
+                      id="master-pin-current"
+                      label="Current PIN"
+                      value={pinCurrent}
+                      onChange={(v) => { setPinCurrent(v); setPinChangeDone(false); }}
+                      type="password"
+                      inputMode="numeric"
+                      numeric
+                    />
+                    <FloatingField
+                      id="master-pin-new"
+                      label="New PIN"
+                      value={pinNew}
+                      onChange={(v) => { setPinNew(v); setPinChangeDone(false); }}
+                      type="password"
+                      inputMode="numeric"
+                      numeric
+                    />
+                    <FloatingField
+                      id="master-pin-confirm"
+                      label="Confirm New PIN"
+                      value={pinConfirm}
+                      onChange={(v) => { setPinConfirm(v); setPinChangeDone(false); }}
+                      type="password"
+                      inputMode="numeric"
+                      numeric
+                    />
+                    <button
+                      type="submit"
+                      className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold rounded-xl py-3 text-sm shadow-lg shadow-emerald-500/20 active:scale-[0.98] transition"
+                    >
+                      <Shield className="w-4 h-4 stroke-[2.5]" />
+                      Change Master PIN
+                    </button>
+                  </form>
                 )}
               </div>
             </div>
